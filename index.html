@@ -326,6 +326,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   .mes-table td:first-child { font-weight: 600; }
   .mes-table tr.tot td { border-top: 2px solid var(--line); font-weight: 700; }
   .mes-gan.pos { color: var(--income); } .mes-gan.neg { color: var(--expense); }
+  .verif-row { display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-top:1px solid var(--line); font-size:13px; }
+  .verif-row .vi { flex:0 0 18px; font-weight:800; }
+  .verif-row.ok .vi { color: var(--income); } .verif-row.err .vi { color: var(--expense); } .verif-row.warn .vi { color:#b7791f; }
+  .verif-sum { margin-top:10px; font-weight:700; }
   .mes-sub { margin: 16px 0 6px; padding-top: 12px; border-top: 2px solid var(--line); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-soft); }
   .ev-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
   .ev-row:first-child { border-top: 0; }
@@ -654,6 +658,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     <div class="section-title">Resumen por mes</div>
     <div class="section-hint">Ingresos, gastos y ganancia de todas las noches, agrupados por mes. Cada evento cuenta en el mes de su fecha, con todos sus ingresos y gastos.</div>
     <div class="card" style="margin-bottom:18px;" id="mesCard"><div id="mesList"></div><div class="mes-sub">Por evento · solo la ganancia</div><div id="mesEventos"></div></div>
+    <div class="card" style="margin-bottom:18px;" id="verifCard"><div class="mes-sub" style="margin-top:0;border-top:0;padding-top:0;">Verificador de errores</div><div class="empty" style="padding:6px 0 10px;">Vuelve a leer TODOS los datos de la base y los compara con lo que ves en pantalla.</div><button type="button" class="btn btn-secondary" id="btnVerificar">Verificar errores</button><div id="verifOut"></div></div>
 
     <div class="section-title">Datos del evento</div>
     <div class="section-hint">Se guardan solos y los ve cualquiera que abra esta página.</div>
@@ -1313,7 +1318,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // is answerable at a glance instead of guessed at over chat — a stale
   // tab keeps running whatever JS it loaded, forever, no matter how many
   // new versions get published after it was opened.
-  const BUILD_VERSION = "v43-web";
+  const BUILD_VERSION = "v44-web";
   const BUILD_NUM = 38; // v35: compared with app/version to tell old tabs to reload
   let db = null, downloads = null, mcp = null;
   let driveReady = false;
@@ -1389,6 +1394,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   let historicalGastos = []; // gastos from every CLOSED/past event (the current event's own gastos live in `gastos` above)
   let historicalIngresos = []; // ingresos from every CLOSED/past event, same idea — used for the general (all-time) summary
   let unsubEvento = null, unsubGastos = null, unsubIngresos = null, unsubPagos = null;
+  // v44: el evento abierto vive en `gastos`/`ingresos` (en vivo). Si una carga del histórico llegó tarde y lo trae
+  // también, se contaría DOS veces. Todo lo que lee el histórico pasa por estas funciones, que lo excluyen.
+  const histIngresos = () => historicalIngresos.filter((i) => !currentEventId || i._evId !== currentEventId);
+  const histGastos = () => historicalGastos.filter((g) => !currentEventId || g._evId !== currentEventId);
+  let histLoadSeq = 0;
   let editingGastoId = null, editingIngresoId = null;
   // v30: a gasto / ingreso can be edited from any event (Eventos > detalle),
   // so the sheet remembers which event the entry belongs to.
@@ -2305,10 +2315,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (unsubEvento) unsubEvento();
     if (unsubGastos) unsubGastos();
     if (unsubIngresos) unsubIngresos();
+    // v44: el evento que se deja pasa al histórico YA (con sus datos en vivo), y el que se abre arranca con lo que el
+    // histórico ya sabía de él. Así los totales no parpadean (ni a la mitad ni al doble) mientras llega la lectura nueva.
+    const prevId = currentEventId;
+    if (prevId && prevId !== id) {
+      const lab = evLabel(eventInfo), fe = (eventInfo && eventInfo.fecha) || "";
+      historicalGastos = historicalGastos.filter((g) => g._evId !== prevId)
+        .concat(gastos.map((g) => { const { id: gid, ...r } = g; return { ...r, _key: `${prevId}/${gid}`, _evento: lab, _evFecha: fe, _evId: prevId }; }));
+      historicalIngresos = historicalIngresos.filter((i) => i._evId !== prevId)
+        .concat(ingresos.map((i) => { const { id: iid, ...r } = i; return { ...r, _key: `${prevId}/${iid}`, _evFecha: fe, _evId: prevId, _evento: lab }; }));
+    }
+    const preDe = (arr) => arr.filter((x) => x._evId === id).map((x) => { const { _key, _evento, _evFecha, _evId, ...r } = x; return { ...r, id: String(_key || "").split("/")[1] }; });
+    const src0 = historicalGastos.concat(historicalIngresos).find((x) => x._evId === id);
     currentEventId = id;
-    gastos = [];
-    ingresos = [];
-    eventInfo = { nombre: "", fecha: "", local: "", stockFinal: [] };
+    gastos = preDe(historicalGastos);
+    ingresos = preDe(historicalIngresos);
+    eventInfo = { nombre: "", fecha: src0 ? src0._evFecha || "" : "", local: "", stockFinal: [] };
     renderGastos();
     renderIngresos();
     loadPreviousStock();
@@ -2356,10 +2378,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // current event changes (closed, or a past event gets deleted).
   async function loadHistoricalData() {
     if (!db) return;
+    const mySeq = ++histLoadSeq;
     try {
       const qs = await db.collection("eventos").get();
       const allGastos = [], allIngresos = [];
       for (const d of qs.docs) {
+        if (mySeq !== histLoadSeq) return; // empezó otra carga más nueva: esta ya no vale
         if (d.id === currentEventId) continue;
         try {
           const [gs, is] = await Promise.all([
@@ -2369,9 +2393,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           const label = evLabel(d.data());
           const evFecha = d.data().fecha || "";
           for (const g of gs.docs) allGastos.push({ ...g.data(), _key: `${d.id}/${g.id}`, _evento: label, _evFecha: evFecha, _evId: d.id });
-          for (const i of is.docs) allIngresos.push({ ...i.data(), _evFecha: evFecha, _evId: d.id, _evento: label });
+          for (const i of is.docs) allIngresos.push({ ...i.data(), _key: `${d.id}/${i.id}`, _evFecha: evFecha, _evId: d.id, _evento: label });
         } catch (e) { logError("Cargar histórico", e); /* skip an unreadable event rather than lose the rest */ }
       }
+      if (mySeq !== histLoadSeq) return; // carga antigua: descartarla
       historicalGastos = allGastos;
       historicalIngresos = allIngresos;
       renderGastos(); // gasto pills + "Pendientes de reembolso" depend on every night
@@ -2404,10 +2429,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // Totals (general — every event ever, current night included)
   // ---------------------------------------------------------------------
   function totalIngresosGeneral() {
-    return totalIngresos() + historicalIngresos.reduce((s, i) => s + (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0), 0);
+    return totalIngresos() + histIngresos().reduce((s, i) => s + (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0), 0);
   }
   function totalGastosGeneral() {
-    return totalGastos() + historicalGastos.reduce((s, g) => s + (Number(g.importe) || 0), 0);
+    return totalGastos() + histGastos().reduce((s, g) => s + (Number(g.importe) || 0), 0);
   }
   function balanceGeneral() { return totalIngresosGeneral() - totalGastosGeneral(); }
 
@@ -2459,8 +2484,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const get = (id, nombre, fecha) => { if (!map.has(id)) map.set(id, { id, nombre, fecha: fecha || "", gastos: [], ingresos: [] }); return map.get(id); };
     const cur = get(currentEventId || "__actual", evLabel(eventInfo), eventInfo && eventInfo.fecha);
     cur.gastos = gastos; cur.ingresos = ingresos;
-    for (const i of historicalIngresos) get(i._evId || i._evento || "?", i._evento || "(sin nombre)", i._evFecha).ingresos.push(i);
-    for (const g of historicalGastos) get(g._evId || g._evento || "?", g._evento || "(sin nombre)", g._evFecha).gastos.push(g);
+    for (const i of histIngresos()) get(i._evId || i._evento || "?", i._evento || "(sin nombre)", i._evFecha).ingresos.push(i);
+    for (const g of histGastos()) get(g._evId || g._evento || "?", g._evento || "(sin nombre)", g._evFecha).gastos.push(g);
     return [...map.values()];
   }
   function renderResumenMensual() {
@@ -2478,6 +2503,98 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           + `<span class="ev-g mes-gan ${e.gan >= 0 ? "pos" : "neg"}">${eurSigned(e.gan)}</span></div>`).join("")
       : '<div class="empty">Todavía no hay eventos con datos.</div>';
   }
+
+  // ---------------------------------------------------------------------
+  // v44: Verificador de errores. Relee TODO de la base de datos (sin usar lo que hay en memoria) y lo compara
+  // con lo que la pantalla muestra. Solo LEE: no cambia ningún dato.
+  // ---------------------------------------------------------------------
+  async function verificarTodo() {
+    const out = $("verifOut"), btn = $("btnVerificar");
+    if (!out || !db) return;
+    btn.disabled = true;
+    out.innerHTML = '<div class="empty">Comprobando…</div>';
+    const res = [];
+    const add = (nivel, txt) => res.push({ nivel, txt });
+    const eq = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
+    try {
+      if (db.ping) await db.ping(); // fuerza una lectura REAL del servidor (la caché del móvil puede tener hasta 3 s de retraso)
+      const qs = await db.collection("eventos").get();
+      const fresh = [];
+      for (const d of qs.docs) {
+        const [gs, is] = await Promise.all([db.collection(`eventos/${d.id}/gastos`).get(), db.collection(`eventos/${d.id}/ingresos`).get()]);
+        const dd = d.data();
+        fresh.push({ id: d.id, nombre: evLabel(dd), fecha: dd.fecha || "", gastos: gs.docs.map((x) => ({ id: x.id, ...x.data() })), ingresos: is.docs.map((x) => ({ id: x.id, ...x.data() })) });
+      }
+      const bd = calcResumenEventos(fresh);
+      const pant = calcResumenEventos(eventosParaResumen());
+      add("info", `Eventos leídos de la base: ${fresh.length}`);
+
+      // 1. pantalla == base de datos
+      add(eq(bd.total.ing, pant.total.ing) && eq(bd.total.gas, pant.total.gas) ? "ok" : "err",
+        `Total pantalla = base de datos (ingresos ${eur(pant.total.ing)} / ${eur(bd.total.ing)} · gastos ${eur(pant.total.gas)} / ${eur(bd.total.gas)})`);
+      const porId = new Map(pant.eventos.map((e) => [e.id, e]));
+      const malos = [];
+      for (const e of bd.eventos) {
+        const p = porId.get(e.id);
+        if (!p) malos.push(`${e.nombre}: no sale en pantalla`);
+        else if (!eq(p.ing, e.ing) || !eq(p.gas, e.gas)) malos.push(`${e.nombre}: pantalla ${eur(p.ing)}/${eur(p.gas)} · base ${eur(e.ing)}/${eur(e.gas)}`);
+        porId.delete(e.id);
+      }
+      for (const e of porId.values()) malos.push(`${e.nombre}: sale en pantalla pero no está en la base`);
+      add(malos.length ? "err" : "ok", malos.length ? `Eventos que no cuadran: ${malos.join(" · ")}` : `Cada uno de los ${bd.eventos.length} eventos cuadra con la base de datos`);
+
+      // 2. totales internos coherentes
+      add(eq(totalIngresosGeneral(), bd.total.ing) && eq(totalGastosGeneral(), bd.total.gas) ? "ok" : "err",
+        `«Resumen general» (${eur(totalIngresosGeneral())} / ${eur(totalGastosGeneral())}) = base de datos (${eur(bd.total.ing)} / ${eur(bd.total.gas)})`);
+      const sumaMeses = (k) => pant.meses.reduce((s, m) => s + m[k], 0);
+      add(Math.abs(sumaMeses("ing") - pant.total.ing) < 0.02 && Math.abs(sumaMeses("gas") - pant.total.gas) < 0.02 ? "ok" : "err", "La suma de los meses = el total");
+      add(Math.abs(pant.eventos.reduce((s, e) => s + e.gan, 0) - pant.total.gan) < 0.02 ? "ok" : "err", "La suma de la ganancia por evento = ganancia total");
+      add(eq(pant.total.gan, pant.total.ing - pant.total.gas) ? "ok" : "err", "Ganancia total = ingresos − gastos");
+
+      // 3. duplicados en memoria
+      const dupActual = historicalIngresos.filter((i) => i._evId === currentEventId).length + historicalGastos.filter((g) => g._evId === currentEventId).length;
+      add(dupActual ? "warn" : "ok", dupActual ? `El evento abierto aparecía también en el histórico (${dupActual} apuntes): ya se ignoran, no se cuentan dos veces` : "El evento abierto no está duplicado en el histórico");
+      const claves = new Set(); let repes = 0;
+      for (const g of historicalGastos) { if (claves.has(g._key)) repes++; claves.add(g._key); }
+      add(repes ? "err" : "ok", repes ? `Gastos repetidos en el histórico: ${repes}` : "Sin gastos repetidos en el histórico");
+
+      // 4. calidad de los datos
+      const sinFecha = fresh.filter((e) => !e.fecha && (e.gastos.length || e.ingresos.length));
+      add(sinFecha.length ? "warn" : "ok", sinFecha.length ? `Eventos sin fecha (van a «Sin fecha»): ${sinFecha.map((e) => e.nombre).join(", ")}` : "Todos los eventos con datos tienen fecha");
+      const raros = [];
+      for (const e of fresh) {
+        for (const g of e.gastos) { const v = Number(g.importe); if (!isFinite(v) || v < 0) raros.push(`${e.nombre}: gasto «${g.proveedor || g.concepto || g.id}» con importe ${g.importe}`); }
+        for (const i of e.ingresos) for (const k of ["bizum", "tarjeta", "efectivo"]) { const v = i[k]; if (v != null && v !== "" && (!isFinite(Number(v)) || Number(v) < 0)) raros.push(`${e.nombre}: ingreso «${i.concepto || i.id}» con ${k} = ${v}`); }
+      }
+      add(raros.length ? "err" : "ok", raros.length ? `Importes raros: ${raros.slice(0, 6).join(" · ")}${raros.length > 6 ? " …" : ""}` : "Todos los importes son números válidos");
+      const fuera = [];
+      for (const e of bd.eventos) {
+        const orig = fresh.find((x) => x.id === e.id);
+        if (!orig || !e.mes) continue;
+        const otros = [...orig.gastos, ...orig.ingresos].filter((x) => x.fecha && mesDe(x.fecha) !== e.mes).length;
+        if (otros) fuera.push(`${e.nombre} (${otros})`);
+      }
+      add(fuera.length ? "warn" : "ok", fuera.length ? `Apuntes con fecha de otro mes que su evento (cuentan en el mes del EVENTO): ${fuera.join(", ")}` : "Ningún apunte tiene fecha de otro mes que su evento");
+
+      // 5. caja SumUp
+      const todosG = fresh.flatMap((e) => e.gastos.map((g) => ({ ...g, _key: `${e.id}/${g.id}` })));
+      const sumCaja = todosG.filter(esCaja).reduce((s, g) => s + (Number(g.importe) || 0), 0);
+      add(eq(sumCaja, bd.total.caja) ? "ok" : "err", `Gastos de caja SumUp: ${eur(sumCaja)} (restan de la ganancia: ${eur(bd.total.caja)})`);
+      const rb = calcReembolsos(todosG, pagos);
+      add(rb.personas.has(personaKey(CAJA_SUMUP)) ? "err" : "ok", "La caja SumUp no genera deuda en Personas");
+      add(eq(rb.caja, sumCaja) ? "ok" : "err", "Reembolsos: total de caja = suma de gastos de caja");
+    } catch (e) {
+      logError("Verificador", e);
+      add("err", "No se pudo completar la comprobación: " + (e && e.message ? e.message : e));
+    }
+    const icon = { ok: "✔", err: "✖", warn: "!", info: "·" };
+    const nErr = res.filter((r) => r.nivel === "err").length, nWarn = res.filter((r) => r.nivel === "warn").length;
+    out.innerHTML = res.map((r) => `<div class="verif-row ${r.nivel}"><span class="vi">${icon[r.nivel]}</span><span>${esc(r.txt)}</span></div>`).join("")
+      + `<div class="verif-sum" style="color:${nErr ? "var(--expense)" : "var(--income)"}">${nErr ? `${nErr} error(es)` : "Sin errores"}${nWarn ? ` · ${nWarn} aviso(s)` : ""} · ${new Date().toLocaleTimeString("es-ES")}</div>`;
+    btn.disabled = false;
+  }
+  $("btnVerificar").addEventListener("click", verificarTodo);
+
   function renderResumenGeneral() {
     renderResumenMensual();
     $("genIngresos").textContent = eur(totalIngresosGeneral());
@@ -2664,7 +2781,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return { personas, estadoGasto, caja: round2(caja) };
   }
   function reembolsosActuales() {
-    return calcReembolsos([...historicalGastos, ...currentGastosLabeled()], pagos);
+    return calcReembolsos([...histGastos(), ...currentGastosLabeled()], pagos);
   }
   // Kept for the "Registrar pago" name suggestions: net amount per person.
   function debtsPorPersona() {
@@ -2736,7 +2853,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function renderPersonas() {
     const el = $("personasList");
     if (!el) return;
-    const todos = [...historicalGastos, ...currentGastosLabeled()];
+    const todos = [...histGastos(), ...currentGastosLabeled()];
     const { personas, estadoGasto } = calcReembolsos(todos, pagos);
     const soloEvento = personasScope === "evento";
     const prefijo = `${currentEventId}/`;
@@ -2876,7 +2993,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // Pending for a person, ignoring one payment (the one being edited).
   function pendienteSin(persona, pagoIdExcluido) {
     const lista = pagos.filter((p) => p.id !== pagoIdExcluido);
-    const a = calcReembolsos([...historicalGastos, ...currentGastosLabeled()], lista).personas.get(personaKey(persona));
+    const a = calcReembolsos([...histGastos(), ...currentGastosLabeled()], lista).personas.get(personaKey(persona));
     return a ? a.pendiente : 0;
   }
   $("reembolsosList").addEventListener("click", (e) => {
