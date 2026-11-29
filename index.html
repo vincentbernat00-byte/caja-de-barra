@@ -317,6 +317,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   .pill-neutral { background: var(--surface-2); color: var(--ink-soft); }
   .pill-pending { background: var(--expense-soft); color: var(--expense); }
   .pill-paid { background: var(--income-soft); color: var(--income); }
+  .pill-sumup { background: #e6edfb; color: #2a4fb5; }
+  .per-caja { border-style: dashed; }
+  .seg-btn:disabled { opacity: .55; cursor: default; }
   .segmented { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .seg-btn {
     flex: 1; background: var(--surface-2); color: var(--ink-soft); border: none;
@@ -503,13 +506,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       <div class="row2">
         <div class="field">
           <label for="gastoComprador">Compró<span class="req"> *</span></label>
-          <select id="gastoComprador" required><option value="" disabled selected>Elegir…</option><option value="Ana">Ana</option><option value="Merli">Merli</option><option value="Vincent">Vincent</option></select>
+          <select id="gastoComprador" required><option value="" disabled selected>Elegir…</option><option value="Ana">Ana</option><option value="Merli">Merli</option><option value="Vincent">Vincent</option><option value="Caja SumUp">Caja (SumUp Business)</option></select>
         </div>
         <div class="field">
           <label for="gastoImporte">Importe (€)</label>
           <input id="gastoImporte" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" class="num-input" placeholder="0,00" required>
         </div>
       </div>
+      <div class="section-hint" id="gastoCajaHint" style="margin-top:-6px;" hidden>Pagado con la tarjeta SumUp de la barra: se marca como pagado y no se debe nada a nadie.</div>
       <div class="field" style="margin-bottom:14px;">
         <label for="gastoObs">Observaciones (opcional)</label>
         <textarea id="gastoObs" rows="2" placeholder="Ej. faltaba hielo, se compró en dos tandas…"></textarea>
@@ -596,7 +600,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   <!-- ===================== TAB: PERSONAS ===================== -->
   <section class="tab" id="tab-personas" hidden>
     <div class="section-title">Personas — quién pagó qué</div>
-    <div class="section-hint">Lo que cada persona ha pagado de su bolsillo en compras, cuánto se le ha devuelto ya y cuánto falta. Se calcula solo a partir de los gastos (campo «Compró») y de los reembolsos.</div>
+    <div class="section-hint">Lo que cada persona ha pagado de su bolsillo en compras, cuánto se le ha devuelto ya y cuánto falta. Se calcula solo a partir de los gastos (campo «Compró») y de los reembolsos. Lo pagado con la caja (SumUp) va aparte y no genera deuda.</div>
     <div class="segmented" id="personasScope" style="margin-bottom:14px;">
       <button type="button" data-scope="todos" class="seg-btn active">Todos los eventos</button>
       <button type="button" data-scope="evento" class="seg-btn">Este evento</button>
@@ -876,7 +880,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       <div class="row2">
         <div class="field">
           <label for="editGastoComprador">Compró<span class="req"> *</span></label>
-          <select id="editGastoComprador" required><option value="" disabled selected>Elegir…</option><option value="Ana">Ana</option><option value="Merli">Merli</option><option value="Vincent">Vincent</option></select>
+          <select id="editGastoComprador" required><option value="" disabled selected>Elegir…</option><option value="Ana">Ana</option><option value="Merli">Merli</option><option value="Vincent">Vincent</option><option value="Caja SumUp">Caja (SumUp Business)</option></select>
         </div>
         <div class="field">
           <label for="editGastoImporte">Importe (€)</label>
@@ -899,6 +903,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       </div>
       <div class="field" style="margin-bottom:16px;">
         <label>Reembolso</label>
+        <div class="section-hint" id="editGastoCajaHint" style="margin:0 0 6px;" hidden>Pagado con la caja (SumUp): siempre «Pagado», no genera deuda.</div>
         <div class="segmented" id="editGastoPagadoToggle">
           <button type="button" class="seg-btn" data-val="pendiente">Pendiente</button>
           <button type="button" class="seg-btn" data-val="pagado">Pagado</button>
@@ -934,6 +939,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           <label for="pagoFecha">Fecha</label>
           <input id="pagoFecha" type="date">
         </div>
+      </div>
+      <div class="field">
+        <label for="pagoMetodo">Pagado con</label>
+        <select id="pagoMetodo"><option value="">Sin indicar</option><option value="efectivo">Efectivo de la caja</option><option value="bizum">Bizum</option><option value="sumup">SumUp Business</option><option value="otro">Otro</option></select>
       </div>
       <div class="field" style="margin-bottom:14px;">
         <label for="pagoNota">Nota (opcional)</label>
@@ -1287,7 +1296,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // is answerable at a glance instead of guessed at over chat — a stale
   // tab keeps running whatever JS it loaded, forever, no matter how many
   // new versions get published after it was opened.
-  const BUILD_VERSION = "v38-web";
+  const BUILD_VERSION = "v39-web";
   const BUILD_NUM = 38; // v35: compared with app/version to tell old tabs to reload
   let db = null, downloads = null, mcp = null;
   let driveReady = false;
@@ -2471,6 +2480,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             <div class="li-sub">
               <span>${esc(fmtDate(g.fecha))}</span>
               ${g.comprador ? `<span>· Compró: ${esc(personaKey(g.comprador))}</span>` : ""}
+              ${esCaja(g) ? '<span class="pill pill-sumup">SumUp</span>' : ""}
               ${(() => { const st = estadosGasto.get(`${currentEventId}/${g.id}`); const e2 = g.pagado ? "marcado" : (st ? st.estado : "pendiente");
                 return e2 === "marcado" ? '<span class="pill pill-paid">Pagado</span>'
                   : e2 === "reembolsado" ? '<span class="pill pill-paid">Reembolsado</span>'
@@ -2500,6 +2510,13 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // spelling of their name ("vincent", " ANA ") is counted as the same person.
   const PERSONAS_FIJAS = ["Vincent", "Ana", "Merli"];
   const PERSONAS_ALIAS = { anna: "Ana" }; // other spellings of the same person
+  // v39: gastos paid straight from the bar's SumUp Business card. Nobody
+  // advanced money, so they NEVER create a debt in "Personas"; they still
+  // count as event expense in every total. Old gastos (no "metodo") are
+  // unaffected: only comprador "Caja SumUp" marks one.
+  const CAJA_SUMUP = "Caja SumUp";
+  const esCaja = (g) => !!g && slugify(g.comprador) === "caja-sumup";
+  const METODO_PAGO = { efectivo: "Efectivo de la caja", bizum: "Bizum", sumup: "SumUp Business", otro: "Otro" };
   const personaKey = (s) => {
     const t = (s || "").trim();
     if (!t) return "Sin especificar";
@@ -2522,7 +2539,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       return personas.get(n);
     };
     for (const n of PERSONAS_FIJAS) acc(n);
+    let caja = 0; // paid from the SumUp card: informative total, no debt
     for (const g of gastosList) {
+      if (esCaja(g)) {
+        const ic = Number(g.importe) || 0;
+        caja += ic;
+        if (g._key) estadoGasto.set(g._key, { estado: "caja", cubierto: ic, pendiente: 0 });
+        continue;
+      }
       const a = acc(personaKey(g.comprador));
       const imp = Number(g.importe) || 0;
       a.gastado += imp;
@@ -2551,7 +2575,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       a.aFavor = Math.max(0, -diff);
       delete a.pend;
     }
-    return { personas, estadoGasto };
+    return { personas, estadoGasto, caja: round2(caja) };
   }
   function reembolsosActuales() {
     return calcReembolsos([...historicalGastos, ...currentGastosLabeled()], pagos);
@@ -2582,7 +2606,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         const pagado = round2(a.pagadoItem + a.pagadoLedger);
         const resumen = `<div class="debt-paid">Pagado ${eur(pagado)} · Queda ${eur(a.pendiente)}</div>`;
         const historial = suyos.length
-          ? `<details class="debt-hist"><summary>Historial de pagos (${suyos.length})</summary><ol>${suyos.map((p) => `<li>${esc(fmtDate(p.fecha))} · ${eur(p.importe)}${p.nota ? " · " + esc(p.nota) : ""}</li>`).join("")}</ol></details>`
+          ? `<details class="debt-hist"><summary>Historial de pagos (${suyos.length})</summary><ol>${suyos.map((p) => `<li>${esc(fmtDate(p.fecha))} · ${eur(p.importe)}${METODO_PAGO[p.metodo] ? " · " + esc(METODO_PAGO[p.metodo]) : ""}${p.nota ? " · " + esc(p.nota) : ""}</li>`).join("")}</ol></details>`
           : "";
         return `<div class="debt-row" data-persona="${esc(a.nombre)}">
           <div class="debt-main"><span class="name">${esc(a.nombre)}</span>${resumen}${detalle ? `<div class="debt-sub">De qué noche: ${detalle}</div>` : ""}${historial}</div>
@@ -2607,7 +2631,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         <div class="pago-row clickable" data-id="${esc(p.id)}" role="button" tabindex="0" title="Toca para editar nota, fecha o importe">
           <div class="pago-main">
             <div class="pago-name">${p.tipo === "ok" ? "✓ Reembolsado a" : p.tipo === "parcial" ? "Pago parcial a" : "Pago a"} ${esc(p.persona || "—")}</div>
-            <div class="pago-sub">${esc(fmtDate(p.fecha))}${p.nota ? " · " + esc(p.nota) : " · <i>sin nota — toca para añadir</i>"} ✎</div>
+            <div class="pago-sub">${esc(fmtDate(p.fecha))}${METODO_PAGO[p.metodo] ? " · " + esc(METODO_PAGO[p.metodo]) : ""}${p.nota ? " · " + esc(p.nota) : " · <i>sin nota — toca para añadir</i>"} ✎</div>
           </div>
           <div class="pago-amount">− ${eur(p.importe)}</div>
           <button type="button" class="pago-remove" data-id="${esc(p.id)}" aria-label="Deshacer pago a ${esc(p.persona || "")}">✕</button>
@@ -2631,8 +2655,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const soloEvento = personasScope === "evento";
     const prefijo = `${currentEventId}/`;
     const compras = new Map();
+    const cajaList = []; // paid from the SumUp card: shown apart, never as a person
     for (const g of todos) {
       if (soloEvento && !(g._key || "").startsWith(prefijo)) continue;
+      if (esCaja(g)) { cajaList.push(g); continue; }
       const n = personaKey(g.comprador);
       if (!compras.has(n)) compras.set(n, []);
       compras.get(n).push(g);
@@ -2673,7 +2699,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const det = lista.length ? `<details class="per-det" data-persona="${esc(a.nombre)}"${personasAbiertas.has(a.nombre) ? " open" : ""}><summary>Ver sus compras</summary>${lineas}</details>` : "";
       return `<div class="card per-card"><div class="per-head"><span class="per-name">${esc(a.nombre)}</span><span class="per-total">${eur(total)}</span></div><div class="per-sub">${sub}</div>${evs}${favor}${det}</div>`;
     }).join("");
-    el.innerHTML = html;
+    cajaList.sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "") || (y.createdAt || "").localeCompare(x.createdAt || ""));
+    const cajaTotal = round2(cajaList.reduce((s, g) => s + (Number(g.importe) || 0), 0));
+    const cajaLineas = cajaList.map((g) => `<div class="per-line"><div class="l">${esc(g.proveedor) || "Gasto"}<small>${esc(fmtDate(g.fecha))} · ${esc(g._evento || "(sin nombre)")}${g.observaciones ? " · " + esc(g.observaciones) : ""}</small></div><div class="r">${eur(g.importe)}<br><span class="pill pill-sumup">SumUp</span></div></div>`).join("");
+    const cajaHtml = `<div class="card per-card per-caja"><div class="per-head"><span class="per-name">Pagado desde la caja (SumUp)</span><span class="per-total">${eur(cajaTotal)}</span></div><div class="per-sub">${cajaList.length ? `${cajaList.length} ${cajaList.length === 1 ? "compra" : "compras"} · ` : ""}Dinero de la caja: no se debe a nadie</div>${cajaList.length ? `<details class="per-det" data-persona="${esc(CAJA_SUMUP)}"${personasAbiertas.has(CAJA_SUMUP) ? " open" : ""}><summary>Ver sus compras</summary>${cajaLineas}</details>` : ""}</div>`;
+    el.innerHTML = html + cajaHtml;
     $("personasTotal").textContent = eur(round2(sumTotal));
     $("personasPend").textContent = eur(round2(sumPend));
   }
@@ -2734,6 +2764,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       $("pagoImporte").value = fmtImporteInput(pago.importe);
       $("pagoFecha").value = pago.fecha || todayISO();
       $("pagoNota").value = pago.nota || "";
+      $("pagoMetodo").value = METODO_PAGO[pago.metodo] ? pago.metodo : "";
       $("pagoSheetTitle").textContent = `Editar pago a ${pago.persona || ""}`;
       $("pagoPendHint").textContent = "Cambia la persona, el importe, la fecha o la nota. Lo pendiente se recalcula solo.";
       $("pagoPendHint").hidden = false;
@@ -3122,15 +3153,17 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const submitBtn = e.target.querySelector("button[type=submit]");
     submitBtn.disabled = true;
     try {
-      await db.collection(`eventos/${currentEventId}/gastos`).add({
+      // Caja SumUp: nobody advanced money, so it is born already paid.
+      const caja = comprador === CAJA_SUMUP;
+      await db.collection(`eventos/${currentEventId}/gastos`).add(Object.assign({
         proveedor,
         comprador,
         observaciones,
         importe,
-        pagado: false,
+        pagado: caja,
         fecha: todayISO(),
         createdAt: new Date().toISOString(),
-      });
+      }, caja ? { metodo: "sumup" } : {}));
       e.target.reset();
       toast("Gasto añadido.");
     } catch (err) {
@@ -3157,7 +3190,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const sel = $("editGastoComprador");
       sel.querySelectorAll("option[data-extra]").forEach((o) => o.remove());
       const quien = g.comprador ? personaKey(g.comprador) : "";
-      if (quien && !PERSONAS_FIJAS.includes(quien)) {
+      if (quien && !PERSONAS_FIJAS.includes(quien) && quien !== CAJA_SUMUP) {
         const o = document.createElement("option");
         o.value = quien; o.textContent = quien; o.dataset.extra = "1";
         sel.appendChild(o);
@@ -3167,7 +3200,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     syncChips();
     $("editGastoObs").value = g.observaciones || "";
     $("editGastoImporte").value = fmtImporteInput(g.importe);
-    editingGastoPagado = !!g.pagado;
+    editingGastoPagado = !!g.pagado || esCaja(g);
+    editCompradorPrev = $("editGastoComprador").value;
     updateGastoPagadoToggle();
     $("editGastoBackdrop").hidden = false;
   }
@@ -3180,14 +3214,32 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const row = e.target.closest(".list-item[data-id]");
     if (row) { e.preventDefault(); openEditGasto(row.dataset.id); }
   });
+  // Caja SumUp locks the toggle on «Pagado» (nobody to reimburse).
+  let editCompradorPrev = "";
   function updateGastoPagadoToggle() {
+    const caja = $("editGastoComprador").value === CAJA_SUMUP;
+    if (caja) editingGastoPagado = true;
     $("editGastoPagadoToggle").querySelectorAll(".seg-btn").forEach((btn) => {
       btn.classList.toggle("active", (btn.dataset.val === "pagado") === editingGastoPagado);
+      btn.disabled = caja;
     });
+    $("editGastoCajaHint").hidden = !caja;
   }
+  $("editGastoComprador").addEventListener("change", () => {
+    const eraCaja = editCompradorPrev === CAJA_SUMUP;
+    const esAhora = $("editGastoComprador").value === CAJA_SUMUP;
+    // Leaving the caja for a person: back to pending until marked otherwise.
+    if (eraCaja && !esAhora) editingGastoPagado = false;
+    editCompradorPrev = $("editGastoComprador").value;
+    updateGastoPagadoToggle();
+  });
+  $("gastoComprador").addEventListener("change", () => {
+    $("gastoCajaHint").hidden = $("gastoComprador").value !== CAJA_SUMUP;
+  });
+  $("formGasto").addEventListener("reset", () => setTimeout(() => { $("gastoCajaHint").hidden = true; }, 0));
   $("editGastoPagadoToggle").addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
-    if (!btn) return;
+    if (!btn || $("editGastoComprador").value === CAJA_SUMUP) return;
     editingGastoPagado = btn.dataset.val === "pagado";
     updateGastoPagadoToggle();
   });
@@ -3209,8 +3261,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const submitBtn = e.target.querySelector("button[type=submit]");
     submitBtn.disabled = true;
     try {
-      const cambios = { proveedor, comprador, observaciones, importe, pagado: editingGastoPagado, fecha };
+      const caja = comprador === CAJA_SUMUP;
+      const cambios = { proveedor, comprador, observaciones, importe, pagado: caja ? true : editingGastoPagado, fecha };
       const path = `eventos/${editingGastoEv}/gastos/${editingGastoId}`;
+      // metodo only appears on SumUp gastos; clear it if one stops being SumUp.
+      // (Old gastos without the field are never touched, so no history noise.)
+      const prevDoc = (db.peek && db.peek(path)) || null;
+      if (caja) cambios.metodo = "sumup";
+      else if (!prevDoc || prevDoc.metodo) cambios.metodo = "";
       const movido = destino !== editingGastoEv;
       if (movido) {
         // Moved to another event: written there and removed here in ONE
@@ -3278,6 +3336,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const importe = parseImporte($("pagoImporte").value);
     const fecha = $("pagoFecha").value || todayISO();
     const nota = $("pagoNota").value.trim();
+    const metodo = $("pagoMetodo").value;
     if (!persona) { toast("Indica a quién se paga."); return; }
     if (!(importe > 0)) { toast("Indica un importe mayor que 0."); return; }
     const editando = pagoCtx.mode === "edit";
@@ -3297,12 +3356,17 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     submitBtn.disabled = true;
     try {
       if (editando) {
-        await db.doc(`pagos/${pagoCtx.id}`).update({ persona, importe, fecha, nota, tipo, editadoAt: new Date().toISOString() });
+        // metodo is only written when chosen (or when clearing a previous one).
+        const prevPago = pagos.find((x) => x.id === pagoCtx.id);
+        await db.doc(`pagos/${pagoCtx.id}`).update(Object.assign(
+          { persona, importe, fecha, nota, tipo, editadoAt: new Date().toISOString() },
+          (metodo || (prevPago && prevPago.metodo)) ? { metodo } : {}));
       } else {
         // "evento" is just a label of which night was open when this got
         // logged — for the record, not a functional link.
         await db.collection("pagos").add({
           persona, importe, fecha, nota, tipo,
+          ...(metodo ? { metodo } : {}),
           evento: evLabel(eventInfo),
           createdAt: new Date().toISOString(),
         });
@@ -3617,7 +3681,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           <div class="list-item clickable" data-gid="${esc((g._key || "").split("/")[1] || "")}" role="button" tabindex="0">
             <div class="li-main">
               <div class="li-title">${esc(g.proveedor) || "(sin proveedor)"}</div>
-              <div class="li-sub"><span>${esc(fmtDate(g.fecha))}</span>${g.comprador ? `<span>· ${esc(personaKey(g.comprador))}</span>` : ""}${g.pagado ? `<span>· Pagado</span>` : ""}</div>
+              <div class="li-sub"><span>${esc(fmtDate(g.fecha))}</span>${g.comprador ? `<span>· ${esc(personaKey(g.comprador))}</span>` : ""}${esCaja(g) ? '<span class="pill pill-sumup">SumUp</span>' : ""}${g.pagado ? `<span>· Pagado</span>` : ""}</div>
             </div>
             <div class="li-amount" style="color:var(--expense)">− ${eur(g.importe)}</div>
             ${chevronSVG}
@@ -3893,7 +3957,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         const importe = Number(g.importe) || 0;
         totalGastosAll += importe;
         const st = estadoGasto.get(g._key) || { estado: g.pagado ? "marcado" : "pendiente", cubierto: 0, pendiente: g.pagado ? 0 : importe };
-        const txt = st.estado === "marcado" ? "Sí (marcado en el gasto)"
+        const txt = st.estado === "caja" ? "No aplica (pagado desde la caja SumUp)"
+          : st.estado === "marcado" ? "Sí (marcado en el gasto)"
           : st.estado === "reembolsado" ? "Sí"
           : st.estado === "parcial" ? `Parcial (${eur(st.cubierto)} pagados)`
           : "No";
@@ -3904,15 +3969,15 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     gastosRows.push(["", "", "", "TOTAL", round2(totalGastosAll), "", round2(totalPendGastos), ""]);
 
     // --- Pagos registrados: every reimbursement, OK or manual.
-    const pagosRows = [["Fecha", "Evento", "Persona", "Importe (€)", "Tipo", "Nota"]];
+    const pagosRows = [["Fecha", "Evento", "Persona", "Importe (€)", "Tipo", "Nota", "Pagado con"]];
     let totalPagosAll = 0;
     const ordenadosP = [...pagosGlobal].sort((x, y) => (x.fecha || "").localeCompare(y.fecha || "") || (x.createdAt || "").localeCompare(y.createdAt || ""));
     for (const p of ordenadosP) {
       const importe = Number(p.importe) || 0;
       totalPagosAll += importe;
-      pagosRows.push([fmtDate(p.fecha), p.evento || "", p.persona || "", importe, p.tipo === "ok" ? "OK — reembolso completo" : p.tipo === "parcial" ? "Pago parcial" : "Pago registrado", p.nota || ""]);
+      pagosRows.push([fmtDate(p.fecha), p.evento || "", p.persona || "", importe, p.tipo === "ok" ? "OK — reembolso completo" : p.tipo === "parcial" ? "Pago parcial" : "Pago registrado", p.nota || "", METODO_PAGO[p.metodo] || ""]);
     }
-    pagosRows.push(["", "", "TOTAL", round2(totalPagosAll), "", ""]);
+    pagosRows.push(["", "", "TOTAL", round2(totalPagosAll), "", "", ""]);
 
     // --- Reembolsos: one row per person.
     const reembolsosRows = [["Persona", "Total gastado (€)", "Ya pagado (€)", "Pendiente de pagar (€)", "A favor (€)", "Estado", "Pendiente por evento"]];
@@ -3998,7 +4063,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     XLSX.utils.book_append_sheet(wb, wsGastos, "Compras y Gastos");
 
     const wsPagos = XLSX.utils.aoa_to_sheet(pagosRows);
-    wsPagos["!cols"] = [{ wch: 12 }, { wch: 22 }, { wch: 18 }, { wch: 14 }, { wch: 24 }, { wch: 32 }];
+    wsPagos["!cols"] = [{ wch: 12 }, { wch: 22 }, { wch: 18 }, { wch: 14 }, { wch: 24 }, { wch: 32 }, { wch: 20 }];
     XLSX.utils.book_append_sheet(wb, wsPagos, "Pagos registrados");
 
     const wsReembolsos = XLSX.utils.aoa_to_sheet(reembolsosRows);
@@ -4238,7 +4303,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     nombre: "Nombre", fecha: "Fecha", local: "Local", closedAt: "Cerrado",
     proveedor: "Qué / dónde", importe: "Importe", comprador: "Compró", observaciones: "Nota", pagado: "Pagado",
     concepto: "Concepto", bizum: "Bizum", tarjeta: "Tarjeta", efectivo: "Efectivo",
-    persona: "Persona", nota: "Nota", tipo: "Tipo", evento: "Evento",
+    persona: "Persona", nota: "Nota", tipo: "Tipo", evento: "Evento", metodo: "Pagado con",
   };
   const MONEY_FIELDS = new Set(["importe", "bizum", "tarjeta", "efectivo"]);
   let histShown = HIST_PAGE;
@@ -4280,6 +4345,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (v === H_NO || v === null || v === undefined || v === "") return "—";
     if (MONEY_FIELDS.has(k)) return eur(v);
     if (k === "comprador" || k === "persona") return personaKey(v);
+    if (k === "metodo") return METODO_PAGO[v] || String(v);
     if (typeof v === "boolean") return v ? "sí" : "no";
     if (k === "closedAt") return "sí";
     if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v);
