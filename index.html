@@ -319,6 +319,13 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   .pill-paid { background: var(--income-soft); color: var(--income); }
   .pill-sumup { background: #e6edfb; color: #2a4fb5; }
   .per-caja { border-style: dashed; }
+  .mes-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .mes-table th { text-align: right; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-soft); font-weight: 700; padding: 0 0 6px 8px; }
+  .mes-table th:first-child, .mes-table td:first-child { text-align: left; padding-left: 0; }
+  .mes-table td { text-align: right; padding: 7px 0 7px 8px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .mes-table td:first-child { font-weight: 600; }
+  .mes-table tr.tot td { border-top: 2px solid var(--line); font-weight: 700; }
+  .mes-gan.pos { color: var(--income); } .mes-gan.neg { color: var(--expense); }
   .seg-btn:disabled { opacity: .55; cursor: default; }
   .segmented { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .seg-btn {
@@ -638,6 +645,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
   <!-- ===================== TAB: RESUMEN ===================== -->
   <section class="tab" id="tab-resumen" hidden>
+    <div class="section-title">Resumen por mes</div>
+    <div class="section-hint">Ingresos, gastos y ganancia de todas las noches, agrupados por mes (el ingreso va al mes de su fecha o de la noche; el gasto, al mes de su fecha).</div>
+    <div class="card" style="margin-bottom:18px;" id="mesCard"><div id="mesList"></div></div>
+
     <div class="section-title">Datos del evento</div>
     <div class="section-hint">Se guardan solos y los ve cualquiera que abra esta página.</div>
 
@@ -1296,7 +1307,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // is answerable at a glance instead of guessed at over chat — a stale
   // tab keeps running whatever JS it loaded, forever, no matter how many
   // new versions get published after it was opened.
-  const BUILD_VERSION = "v39-web";
+  const BUILD_VERSION = "v40-web";
   const BUILD_NUM = 38; // v35: compared with app/version to tell old tabs to reload
   let db = null, downloads = null, mcp = null;
   let driveReady = false;
@@ -2350,8 +2361,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             db.collection(`eventos/${d.id}/ingresos`).get(),
           ]);
           const label = evLabel(d.data());
-          for (const g of gs.docs) allGastos.push({ ...g.data(), _key: `${d.id}/${g.id}`, _evento: label });
-          for (const i of is.docs) allIngresos.push(i.data());
+          const evFecha = d.data().fecha || "";
+          for (const g of gs.docs) allGastos.push({ ...g.data(), _key: `${d.id}/${g.id}`, _evento: label, _evFecha: evFecha });
+          for (const i of is.docs) allIngresos.push({ ...i.data(), _evFecha: evFecha });
         } catch (e) { logError("Cargar histórico", e); /* skip an unreadable event rather than lose the rest */ }
       }
       historicalGastos = allGastos;
@@ -2393,7 +2405,39 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
   function balanceGeneral() { return totalIngresosGeneral() - totalGastosGeneral(); }
 
+  // v40: month-by-month summary. A month is taken from the item's own date;
+  // an ingreso without one falls back to the night's date, then to when it was typed.
+  function resumenPorMes() {
+    const meses = new Map();
+    const get = (k) => { if (!meses.has(k)) meses.set(k, { ing: 0, gas: 0 }); return meses.get(k); };
+    const mk = (...fechas) => { for (const f of fechas) { const m = /^(\d{4}-\d{2})/.exec(String(f || "")); if (m) return m[1]; } return ""; };
+    const evActual = eventInfo && eventInfo.fecha;
+    for (const i of ingresos) get(mk(i.fecha, evActual, i.createdAt)).ing += (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0);
+    for (const i of historicalIngresos) get(mk(i.fecha, i._evFecha, i.createdAt)).ing += (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0);
+    for (const g of gastos) get(mk(g.fecha, evActual, g.createdAt)).gas += Number(g.importe) || 0;
+    for (const g of historicalGastos) get(mk(g.fecha, g._evFecha, g.createdAt)).gas += Number(g.importe) || 0;
+    return meses;
+  }
+  function renderResumenMensual() {
+    const el = $("mesList");
+    if (!el) return;
+    const meses = resumenPorMes();
+    const claves = [...meses.keys()].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : (a < b ? 1 : -1))); // newest first, undated last
+    const sinFecha = claves.indexOf("");
+    if (sinFecha > -1) { claves.splice(sinFecha, 1); claves.push(""); }
+    const nombreMes = (k) => { if (!k) return "Sin fecha"; const t = new Date(k + "-01T12:00:00").toLocaleDateString("es-ES", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+    const gan = (v) => `<span class="mes-gan ${v >= 0 ? "pos" : "neg"}">${eur(v)}</span>`;
+    let tI = 0, tG = 0;
+    const filas = claves.map((k) => {
+      const m = meses.get(k); tI += m.ing; tG += m.gas;
+      return `<tr data-mes="${esc(k)}"><td>${esc(nombreMes(k))}</td><td>${eur(round2(m.ing))}</td><td>${eur(round2(m.gas))}</td><td>${gan(round2(m.ing - m.gas))}</td></tr>`;
+    }).join("");
+    el.innerHTML = claves.length
+      ? `<table class="mes-table"><thead><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Ganancia</th></tr></thead><tbody>${filas}<tr class="tot"><td>Total</td><td>${eur(round2(tI))}</td><td>${eur(round2(tG))}</td><td>${gan(round2(tI - tG))}</td></tr></tbody></table>`
+      : '<div class="empty">Todavía no hay ingresos ni gastos.</div>';
+  }
   function renderResumenGeneral() {
+    renderResumenMensual();
     $("genIngresos").textContent = eur(totalIngresosGeneral());
     $("genGastos").textContent = eur(totalGastosGeneral());
     const bal = balanceGeneral();
