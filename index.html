@@ -652,7 +652,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   <!-- ===================== TAB: RESUMEN ===================== -->
   <section class="tab" id="tab-resumen" hidden>
     <div class="section-title">Resumen por mes</div>
-    <div class="section-hint">Ingresos, gastos y ganancia de todas las noches, agrupados por mes (el ingreso va al mes de su fecha o de la noche; el gasto, al mes de su fecha).</div>
+    <div class="section-hint">Ingresos, gastos y ganancia de todas las noches, agrupados por mes. Cada evento cuenta en el mes de su fecha, con todos sus ingresos y gastos.</div>
     <div class="card" style="margin-bottom:18px;" id="mesCard"><div id="mesList"></div><div class="mes-sub">Por evento · solo la ganancia</div><div id="mesEventos"></div></div>
 
     <div class="section-title">Datos del evento</div>
@@ -1313,7 +1313,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // is answerable at a glance instead of guessed at over chat — a stale
   // tab keeps running whatever JS it loaded, forever, no matter how many
   // new versions get published after it was opened.
-  const BUILD_VERSION = "v41-web";
+  const BUILD_VERSION = "v43-web";
   const BUILD_NUM = 38; // v35: compared with app/version to tell old tabs to reload
   let db = null, downloads = null, mcp = null;
   let driveReady = false;
@@ -2411,61 +2411,75 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
   function balanceGeneral() { return totalIngresosGeneral() - totalGastosGeneral(); }
 
-  // v40: month-by-month summary. A month is taken from the item's own date;
-  // an ingreso without one falls back to the night's date, then to when it was typed.
-  function resumenPorMes() {
+  // v40–v43: month-by-month summary + profit per event. ONE calculation, used by the app AND by
+  // the Drive Excel, so they can never disagree. An event counts in the month of ITS date (an
+  // item's own date is when it was typed, which can be weeks after the night: using it moved
+  // October money into November). Only an event without a date falls back to its items' dates.
+  // Ganancia = ingresos − gastos, and the caja (SumUp) gastos are gastos like any other, so they
+  // lower it; `caja` is shown only as information.
+  function mesDe(...fechas) {
+    for (const f of fechas) { const m = /^(\d{4}-\d{2})/.exec(String(f || "")); if (m) return m[1]; }
+    return "";
+  }
+  function nombreMesES(k) {
+    if (!k) return "Sin fecha";
+    const t = new Date(k + "-01T12:00:00").toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function eurSigned(v) {
+    return v > 0.004 ? "+" + eur(v) : v < -0.004 ? "−" + eur(-v) : eur(0);
+  }
+  // evList: [{ id, nombre, fecha, gastos: [...], ingresos: [...] }]
+  function calcResumenEventos(evList) {
     const meses = new Map();
-    const get = (k) => { if (!meses.has(k)) meses.set(k, { ing: 0, gas: 0 }); return meses.get(k); };
-    const mk = (...fechas) => { for (const f of fechas) { const m = /^(\d{4}-\d{2})/.exec(String(f || "")); if (m) return m[1]; } return ""; };
-    const evActual = eventInfo && eventInfo.fecha;
-    for (const i of ingresos) get(mk(i.fecha, evActual, i.createdAt)).ing += (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0);
-    for (const i of historicalIngresos) get(mk(i.fecha, i._evFecha, i.createdAt)).ing += (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0);
-    for (const g of gastos) get(mk(g.fecha, evActual, g.createdAt)).gas += Number(g.importe) || 0;
-    for (const g of historicalGastos) get(mk(g.fecha, g._evFecha, g.createdAt)).gas += Number(g.importe) || 0;
-    return meses;
+    const eventos = [];
+    for (const ev of evList) {
+      const ings = ev.ingresos || [], gass = ev.gastos || [];
+      if (!ings.length && !gass.length) continue; // an empty event has nothing to show
+      let ing = 0, gas = 0, caja = 0;
+      for (const i of ings) ing += (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0);
+      for (const g of gass) { const m = Number(g.importe) || 0; gas += m; if (esCaja(g)) caja += m; }
+      const mes = mesDe(ev.fecha, ...gass.map((g) => g.fecha), ...ings.map((i) => i.fecha), ...gass.map((g) => g.createdAt), ...ings.map((i) => i.createdAt));
+      eventos.push({ id: ev.id, nombre: ev.nombre || "(sin nombre)", fecha: ev.fecha || "", mes, ing: round2(ing), gas: round2(gas), caja: round2(caja), gan: round2(ing - gas) });
+      const m = meses.get(mes) || { mes, ing: 0, gas: 0, caja: 0 };
+      m.ing += ing; m.gas += gas; m.caja += caja;
+      meses.set(mes, m);
+    }
+    const listaMeses = [...meses.values()].map((m) => ({ mes: m.mes, ing: round2(m.ing), gas: round2(m.gas), caja: round2(m.caja), gan: round2(m.ing - m.gas) }));
+    // newest first, "Sin fecha" last
+    const nuevoPrimero = (ka, kb) => (ka === kb ? 0 : !ka ? 1 : !kb ? -1 : (ka < kb ? 1 : -1));
+    listaMeses.sort((x, y) => nuevoPrimero(x.mes, y.mes));
+    eventos.sort((x, y) => nuevoPrimero(x.fecha, y.fecha));
+    const sumar = (k) => round2(eventos.reduce((s, e) => s + e[k], 0));
+    return { meses: listaMeses, eventos, total: { ing: sumar("ing"), gas: sumar("gas"), caja: sumar("caja"), gan: round2(sumar("ing") - sumar("gas")) } };
+  }
+  // The app's own state (open event + every other event) in the shape calcResumenEventos wants.
+  function eventosParaResumen() {
+    const map = new Map();
+    const get = (id, nombre, fecha) => { if (!map.has(id)) map.set(id, { id, nombre, fecha: fecha || "", gastos: [], ingresos: [] }); return map.get(id); };
+    const cur = get(currentEventId || "__actual", evLabel(eventInfo), eventInfo && eventInfo.fecha);
+    cur.gastos = gastos; cur.ingresos = ingresos;
+    for (const i of historicalIngresos) get(i._evId || i._evento || "?", i._evento || "(sin nombre)", i._evFecha).ingresos.push(i);
+    for (const g of historicalGastos) get(g._evId || g._evento || "?", g._evento || "(sin nombre)", g._evFecha).gastos.push(g);
+    return [...map.values()];
   }
   function renderResumenMensual() {
-    const el = $("mesList");
-    if (!el) return;
-    const meses = resumenPorMes();
-    const claves = [...meses.keys()].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : (a < b ? 1 : -1))); // newest first, undated last
-    const sinFecha = claves.indexOf("");
-    if (sinFecha > -1) { claves.splice(sinFecha, 1); claves.push(""); }
-    const nombreMes = (k) => { if (!k) return "Sin fecha"; const t = new Date(k + "-01T12:00:00").toLocaleDateString("es-ES", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+    const elMes = $("mesList"), elEv = $("mesEventos");
+    if (!elMes || !elEv) return;
+    const r = calcResumenEventos(eventosParaResumen());
     const gan = (v) => `<span class="mes-gan ${v >= 0 ? "pos" : "neg"}">${eur(v)}</span>`;
-    let tI = 0, tG = 0;
-    const filas = claves.map((k) => {
-      const m = meses.get(k); tI += m.ing; tG += m.gas;
-      return `<tr data-mes="${esc(k)}"><td>${esc(nombreMes(k))}</td><td>${eur(round2(m.ing))}</td><td>${eur(round2(m.gas))}</td><td>${gan(round2(m.ing - m.gas))}</td></tr>`;
-    }).join("");
-    el.innerHTML = claves.length
-      ? `<table class="mes-table"><thead><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Ganancia</th></tr></thead><tbody>${filas}<tr class="tot"><td>Total</td><td>${eur(round2(tI))}</td><td>${eur(round2(tG))}</td><td>${gan(round2(tI - tG))}</td></tr></tbody></table>`
+    elMes.innerHTML = r.meses.length
+      ? `<table class="mes-table"><thead><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Ganancia</th></tr></thead><tbody>`
+        + r.meses.map((m) => `<tr data-mes="${esc(m.mes)}"><td>${esc(nombreMesES(m.mes))}</td><td>${eur(m.ing)}</td><td>${eur(m.gas)}</td><td>${gan(m.gan)}</td></tr>`).join("")
+        + `<tr class="tot"><td>Total</td><td>${eur(r.total.ing)}</td><td>${eur(r.total.gas)}</td><td>${gan(r.total.gan)}</td></tr></tbody></table>`
       : '<div class="empty">Todavía no hay ingresos ni gastos.</div>';
-  }
-  // v41: quick list of events — only each event's profit (ingresos − gastos), signed.
-  function renderResumenEventos() {
-    const el = $("mesEventos");
-    if (!el) return;
-    const evs = new Map();
-    const get = (id, nombre, fecha) => { if (!evs.has(id)) evs.set(id, { nombre, fecha: fecha || "", ing: 0, gas: 0 }); return evs.get(id); };
-    const cur = currentEventId || "__actual";
-    const curNombre = evLabel(eventInfo), curFecha = eventInfo && eventInfo.fecha;
-    const sum = (i) => (Number(i.bizum) || 0) + (Number(i.tarjeta) || 0) + (Number(i.efectivo) || 0);
-    for (const i of ingresos) get(cur, curNombre, curFecha).ing += sum(i);
-    for (const g of gastos) get(cur, curNombre, curFecha).gas += Number(g.importe) || 0;
-    for (const i of historicalIngresos) get(i._evId || i._evento || "?", i._evento || "(sin nombre)", i._evFecha).ing += sum(i);
-    for (const g of historicalGastos) get(g._evId || g._evento || "?", g._evento || "(sin nombre)", g._evFecha).gas += Number(g.importe) || 0;
-    const lista = [...evs.values()].sort((a, b) => (a.fecha ? (b.fecha ? (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0) : -1) : (b.fecha ? 1 : 0)));
-    const signed = (v) => (v > 0.004 ? "+" + eur(v) : v < -0.004 ? "\u2212" + eur(-v) : eur(0));
-    el.innerHTML = lista.length
-      ? lista.map((e) => { const v = round2(e.ing - e.gas);
-          return `<div class="ev-row"><span class="ev-n">${esc(e.nombre)}${e.fecha ? `<small>${esc(fmtDate(e.fecha))}</small>` : ""}</span>`
-            + `<span class="ev-g mes-gan ${v >= 0 ? "pos" : "neg"}">${signed(v)}</span></div>`; }).join("")
+    elEv.innerHTML = r.eventos.length
+      ? r.eventos.map((e) => `<div class="ev-row"><span class="ev-n">${esc(e.nombre)}${e.fecha ? `<small>${esc(fmtDate(e.fecha))}</small>` : ""}</span>`
+          + `<span class="ev-g mes-gan ${e.gan >= 0 ? "pos" : "neg"}">${eurSigned(e.gan)}</span></div>`).join("")
       : '<div class="empty">Todavía no hay eventos con datos.</div>';
   }
   function renderResumenGeneral() {
     renderResumenMensual();
-    renderResumenEventos();
     $("genIngresos").textContent = eur(totalIngresosGeneral());
     $("genGastos").textContent = eur(totalGastosGeneral());
     const bal = balanceGeneral();
@@ -4018,6 +4032,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     for (const ev of events) for (const g of ev.gastos) allGastos.push(g);
     const { personas, estadoGasto } = calcReembolsos(allGastos, pagosGlobal);
     const cadena = balancesEncadenados(events);
+    const rm = calcResumenEventos(events); // same figures as the app's «Resumen por mes»
 
     // --- Compras y Gastos: every night combined, each with its exact
     // reimbursement state (payments applied oldest-first per person).
@@ -4063,6 +4078,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       reembolsosRows.push([a.nombre, a.gastado, pagado, a.pendiente, a.aFavor, estado, detalle]);
     }
     reembolsosRows.push(["TOTAL", round2(sumGastado), round2(sumPagadoTotal), round2(sumPendiente), round2(sumAFavor), "", ""]);
+    reembolsosRows.push([]);
+    reembolsosRows.push(["Pagado desde la caja (SumUp): no genera deuda a nadie", round2(rm.total.caja)]);
     const personasPendientes = personasOrdenadas.filter((a) => a.pendiente >= 0.005);
 
     // --- Resumen: one row per night, plus (new) an overall Ganancias
@@ -4109,6 +4126,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     resumenRows.push(["Total ingresos (€)", round2(totalIngresosAllNights)]);
     resumenRows.push(["Total gastos (€)", round2(sumG)]);
     resumenRows.push(["Ganancias (€)", round2(gananciasTotales)]);
+    resumenRows.push(["De los gastos, pagados desde la caja SumUp (€)", round2(rm.total.caja)]);
 
     // --- A quién hay que reembolsar: pulled from the same per-person
     // tally as the Reembolsos sheet, so both agree, and shown right here
@@ -4124,6 +4142,27 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     } else {
       resumenRows.push(["Nadie tiene un reembolso pendiente ahora mismo."]);
     }
+
+    // --- Resumen por mes + ganancia por evento: first sheet, same figures as the app.
+    const mesRows = [
+      ["RESUMEN POR MES (cada evento cuenta en el mes de su fecha)"],
+      ["Mes", "Ingresos (€)", "Gastos (€)", "De ello, pagado desde la caja SumUp (€)", "Ganancia (€)"],
+    ];
+    for (const m of rm.meses) mesRows.push([nombreMesES(m.mes), m.ing, m.gas, m.caja, m.gan]);
+    mesRows.push(["TOTAL", rm.total.ing, rm.total.gas, rm.total.caja, rm.total.gan]);
+    mesRows.push([]);
+    mesRows.push(["POR EVENTO (solo la ganancia: + gana, − pierde)"]);
+    mesRows.push(["Fecha", "Evento", "Ganancia (€)"]);
+    const evIni = mesRows.length;
+    for (const e of rm.eventos) mesRows.push([fmtDate(e.fecha), e.nombre, e.gan]);
+    mesRows.push(["", "TOTAL", rm.total.gan]);
+    const wsMes = XLSX.utils.aoa_to_sheet(mesRows);
+    const GAN_FMT = "+#,##0.00;-#,##0.00;0.00";
+    const signedCell = (r, c) => { const ad = XLSX.utils.encode_cell({ r, c }); if (wsMes[ad] && typeof wsMes[ad].v === "number") wsMes[ad].z = GAN_FMT; };
+    for (let r = 2; r <= 2 + rm.meses.length; r++) signedCell(r, 4);
+    for (let r = evIni; r < mesRows.length; r++) signedCell(r, 2);
+    wsMes["!cols"] = [{ wch: 20 }, { wch: 30 }, { wch: 14 }, { wch: 38 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsMes, "Resumen por mes");
 
     const wsResumen = XLSX.utils.aoa_to_sheet(resumenRows);
     wsResumen["!cols"] = [{ wch: 22 }, { wch: 26 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 18 }]
